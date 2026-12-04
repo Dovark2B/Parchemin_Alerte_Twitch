@@ -332,8 +332,6 @@ function SetConnectionStatus(connected) {
 }
 
 // Initialisation du client Streamerbot officiel
-// Nom exact de l'action Streamer.bot responsable de l'alerte parchemin
-const ALERT_ACTION_NAME = "Alerte Parchemin";
 
 const client = new StreamerbotClient({
     host: "127.0.0.1",
@@ -350,16 +348,21 @@ const client = new StreamerbotClient({
             const args = payload.data?.arguments;
             if (!args) return;
 
-            const actionName = payload.data?.name || "";
+            const category = args.triggerCategory || "";
+            const name = args.triggerName || "";
+            const eventKey = `${category}.${name}`;
 
-            // On ignore toutes les actions, sauf celle dédiée au parchemin
-            if (actionName !== ALERT_ACTION_NAME) {
+            const allowedCategories = [
+                "Twitch/Channel",
+                "Twitch/Chat",
+                "Twitch/Raid",
+                "Twitch/Subscriptions",
+                "Integrations/TipeeeStream"
+            ];
+
+            if (!allowedCategories.includes(category)) {
                 return;
             }
-
-            const category = args.triggerCategory || "Unknown";
-            const name = args.triggerName || "Unknown";
-            const eventKey = `${category}.${name}`;
 
             if (DEBUG_MODE) {
                 console.log(`[Alerte Parchemin] ${eventKey}`, args);
