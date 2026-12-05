@@ -90,23 +90,74 @@ function selectRandomItemFromArray(items) {
     return items[Math.floor(Math.random() * items.length)];
 }
 
+const DEDUPE_WINDOW_MS = 500;
+const recentEvents = new Map();
+
+function isDuplicateEvent(eventKey, args) {
+    const now = Date.now();
+
+    for (const [key, timestamp] of recentEvents) {
+        if (now - timestamp > DEDUPE_WINDOW_MS) {
+            recentEvents.delete(key);
+        }
+    }
+
+    const user = String(
+        args.user ||
+        args.userName ||
+        args.username ||
+        args.displayName ||
+        ""
+    ).toLowerCase();
+
+    const dedupeKey = `${eventKey}|${user}`;
+
+    if (recentEvents.has(dedupeKey)) {
+        if (DEBUG_MODE) {
+            console.log(`Doublon ignoré : ${dedupeKey}`);
+        }
+        return true;
+    }
+
+    recentEvents.set(dedupeKey, now);
+    return false;
+}
+
 function updateAlertContainer(normalizedData) {
     const eventKey = normalizedData.eventKey;
+    const args = normalizedData.args;
+
     if (!eventResponseStructure[eventKey]) {
         if (DEBUG_MODE) console.log("Événement non configuré dans la structure :", eventKey);
         return;
     }
 
     // Filtrage des small cheers (< 2 bits)
-    if (eventKey === "Twitch/Chat.Cheer" && (normalizedData.args.bits || 0) < 2) {
+    if (eventKey === "Twitch/Chat.Cheer" && (args.bits || 0) < 2) {
         if (DEBUG_MODE) console.log("Cheer ignoré : moins de 2 bits");
+        return;
+    }
+
+    // Ignore les gift subs issus d'un gift bomb
+    if (
+        eventKey === "Twitch/Subscriptions.Gift Subscription" &&
+        (
+            args.fromGiftBomb === true ||
+            String(args.fromGiftBomb).toLowerCase() === "true"
+        )
+    ) {
+        if (DEBUG_MODE) console.log("Gift sub ignoré : provient d'un gift bomb");
+        return;
+    }
+
+    // Anti-doublon : même trigger + même pseudo dans les 500 ms
+    if (isDuplicateEvent(eventKey, args)) {
         return;
     }
 
     eventQueue.push(normalizedData);
     processEventQueue();
 }
-
 function processEventQueue() {
     if (showingEvent) return;
     if (eventQueue.length === 0) return;
